@@ -1,0 +1,14 @@
+{
+  "name": "worldsim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A WorldBox-style god game on a real Earth map: civilisations, wars, tech, culture, climate and disasters.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "sim": "node tools/headless.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}
