@@ -14,7 +14,7 @@ export function lineChart(canvas, series, opts = {}) {
   g.clearRect(0, 0, w, h);
   const pts = series.flatMap((s) => s.points);
   if (pts.length < 2) {
-    g.fillStyle = '#6a7090'; g.font = '12px system-ui'; g.fillText('Not enough history yet.', 8, h / 2);
+    g.fillStyle = '#646b76'; g.font = '12px Inter, system-ui, sans-serif'; g.fillText('Not enough history yet.', 8, h / 2);
     return;
   }
   const tf = opts.log ? (v) => Math.log10(Math.max(1, v)) : (v) => v;
@@ -33,7 +33,7 @@ export function lineChart(canvas, series, opts = {}) {
   const pad = { l: 44, r: 8, t: opts.legend ? 16 : 6, b: 16 };
   const X = (x) => pad.l + ((x - x0) / Math.max(1, x1 - x0)) * (w - pad.l - pad.r);
   const Y = (y) => h - pad.b - ((tf(y) - y0) / (y1 - y0)) * (h - pad.t - pad.b);
-  g.strokeStyle = '#ffffff14'; g.fillStyle = '#7c82a0'; g.font = '10px system-ui'; g.lineWidth = 1;
+  g.strokeStyle = '#0000001a'; g.fillStyle = '#646b76'; g.font = '10px Inter, system-ui, sans-serif'; g.lineWidth = 1;
   let ticks = opts.ticks ? opts.ticks.filter((v) => v >= y0 && v <= y1) : [0, 1, 2, 3].map((k) => y0 + ((y1 - y0) * k) / 3);
   if (ticks.length > 5) { const step = Math.ceil(ticks.length / 5); ticks = ticks.filter((_, k) => k % step === 0); }
   for (const v of ticks) {
@@ -57,7 +57,7 @@ export function lineChart(canvas, series, opts = {}) {
     g.textAlign = 'left';
     for (const s of series) {
       g.fillStyle = s.color; g.fillRect(lx, 4, 8, 8);
-      g.fillStyle = '#c8c4b8'; g.fillText(s.label, lx + 11, 12);
+      g.fillStyle = '#14171c'; g.fillText(s.label, lx + 11, 12);
       lx += g.measureText(s.label).width + 24;
       if (lx > w - 40) break;
     }

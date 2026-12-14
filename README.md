@@ -39,6 +39,8 @@ disaster, plagues, the greenhouse effect and sea-level change. Sliders set war f
 speed, population growth and disaster frequency. **History** charts population, realms and wars,
 technology, CO₂, temperature, sea level and forest cover, and lists when each age began.
 
+The basemap switch in the top bar flips between a **satellite** look and a **plain** black-and-white atlas.
+
 Controls: drag to pan, wheel or pinch to zoom, Space to pause, 1–0 for map modes, Esc to cancel a power.
 
 ## Running it
@@ -54,6 +56,13 @@ server (the unbundled `index.html` uses ES modules, which browsers will not load
 ```bash
 python3 -m http.server 8000
 ```
+
+### GitHub Pages
+
+`.github/workflows/pages.yml` builds the game and deploys `dist/` on every push to `main`. One-time setup:
+**Settings → Pages → Build and deployment → Source: GitHub Actions**. The site is then served at
+`https://<owner>.github.io/<repo>/`. (Serving the repository root from a branch also works, since the
+unbundled `index.html` runs straight from `src/` over https.)
 
 Run the simulation without a browser, printing a summary every N years:
 

@@ -1,6 +1,6 @@
 // DOM user interface: top bar, map modes, god tools, inspector, chronicle and dialogs.
 import { MODES } from '../render/mapview.js';
-import { iconURL, swatchURL } from '../render/sprites.js';
+import { swatchURL } from '../render/sprites.js';
 import { ERAS, RES, MAXC } from '../sim/tables.js';
 import { BIOMES, PAINTABLE } from '../world/biomes.js';
 import { W, COSLAT } from '../world/world.js';
@@ -99,7 +99,7 @@ export class UI {
   buildStatic() {
     const top = $('topbar');
     top.innerHTML = `
-      <div class="brand"><img class="icon" src="${iconURL('globe')}" alt=""><div><div class="title">WorldSim</div><div class="world" id="worldname"></div></div></div>
+      <div class="brand"><div><div class="title">WorldSim</div><div class="world" id="worldname"></div></div></div>
       <div class="clock"><div class="year" id="year">—</div><div class="era" id="era">—</div></div>
       <div class="speed" id="speed">
         <button class="btn" data-speed="0" title="Pause (Space)">❚❚</button>
@@ -107,10 +107,11 @@ export class UI {
       </div>
       <div class="stats" id="stats"></div>
       <div class="menu">
-        <button class="btn" id="btnLaws" title="Laws of the world"><img class="icon sm" src="${iconURL('laws')}" alt=""><span class="lbl">Laws</span></button>
-        <button class="btn" id="btnHistory" title="History & charts"><img class="icon sm" src="${iconURL('history')}" alt=""><span class="lbl">History</span></button>
-        <button class="btn" id="btnChron" title="Chronicle"><img class="icon sm" src="${iconURL('chronicle')}" alt=""><span class="lbl">Chronicle</span></button>
-        <button class="btn" id="btnNew" title="New world"><img class="icon sm" src="${iconURL('globe')}" alt=""><span class="lbl">New</span></button>
+        <button class="btn" id="btnBase" title="Switch between satellite and plain basemap"></button>
+        <button class="btn" id="btnLaws" title="Laws of the world">Laws</button>
+        <button class="btn" id="btnHistory" title="History & charts">History</button>
+        <button class="btn" id="btnChron" title="Chronicle"><span class="lbl-long">Chronicle</span><span class="lbl-short">Log</span></button>
+        <button class="btn" id="btnNew" title="New world"><span class="lbl-long">New world</span><span class="lbl-short">New</span></button>
         <button class="btn" id="btnHelp" title="How to play">?</button>
       </div>`;
     $('speed').addEventListener('click', (e) => {
@@ -125,6 +126,10 @@ export class UI {
       } else { this.speed = v; this.paused = false; }
       this.renderSpeed();
     });
+    $('btnBase').onclick = () => this.setBasemap(this.view.basemap === 'plain' ? 'satellite' : 'plain');
+    let base = 'satellite';
+    try { base = localStorage.getItem('worldsim.basemap') || base; } catch (e) { /* storage unavailable */ }
+    this.setBasemap(base);
     $('btnLaws').onclick = () => this.showLaws();
     $('btnHistory').onclick = () => this.showHistory();
     $('btnChron').onclick = () => this.toggleChronicle();
@@ -132,7 +137,7 @@ export class UI {
     $('btnHelp').onclick = () => this.showHelp();
 
     const modes = $('modes');
-    modes.innerHTML = MODES.map((m) => `<button class="mode" data-mode="${m.id}" title="${m.name}${m.key ? ` (${m.key})` : ''}"><img class="icon" src="${iconURL(m.icon)}" alt="${m.name}"><span class="tip">${m.name}</span></button>`).join('');
+    modes.innerHTML = MODES.map((m) => `<button class="mode" data-mode="${m.id}" title="${m.name}${m.key ? ` (key ${m.key})` : ''}"><span class="tip">${m.name}</span></button>`).join('');
     modes.addEventListener('click', (e) => {
       const b = e.target.closest('.mode');
       if (b) this.setMode(b.dataset.mode);
@@ -188,6 +193,14 @@ export class UI {
     this.renderSpeed();
   }
 
+  setBasemap(b) {
+    this.view.basemap = b === 'plain' ? 'plain' : 'satellite';
+    this.view.tv = -1;
+    this.view.dirty = true;
+    $('btnBase').innerHTML = `<span class="lbl-long">${this.view.basemap === 'plain' ? 'Plain map' : 'Satellite'}</span><span class="lbl-short">Map</span>`;
+    try { localStorage.setItem('worldsim.basemap', this.view.basemap); } catch (e) { /* storage unavailable */ }
+  }
+
   setMode(id) {
     this.view.mode = id;
     this.view.dirty = true;
@@ -213,12 +226,12 @@ export class UI {
     if (this.tab === 'climate') {
       html = [
         ['warm', 'warm', 'Warm +1 °C'], ['cool', 'cool', 'Cool −1 °C'], ['resetclimate', 'globe', 'Stop meddling'],
-      ].map(([id, icon, name]) => `<button class="tool" data-tool="${id}" title="${name}"><img class="icon" src="${iconURL(icon)}" alt=""><span class="lb">${name}</span></button>`).join('') +
-        `<div style="padding:6px 10px;font-size:12px;color:#c9c5ba;max-width:420px">Warming melts ice sheets, raises the seas and spreads deserts; cooling brings glaciers and land bridges. Watch it in the <b>Climate</b> and <b>Terrain</b> map modes.</div>`;
+      ].map(([id, icon, name]) => `<button class="tool" data-tool="${id}" title="${name}"><span class="lb">${name}</span></button>`).join('') +
+        `<div style="padding:6px 10px;font-size:12px;color:var(--muted);max-width:420px">Warming melts ice sheets, raises the seas and spreads deserts; cooling brings glaciers and land bridges. Watch it in the <b>Climate</b> and <b>Terrain</b> map modes.</div>`;
     } else {
       html = TOOLS.filter((t) => t.tab === this.tab).map((t) => {
-        const img = t.swatch ? swatchURL(t.swatch, t.id) : iconURL(t.icon);
-        return `<button class="tool ${t.danger ? 'danger' : ''} ${this.tool === t.id ? 'on' : ''}" data-tool="${t.id}" title="${t.hint}"><img class="icon" src="${img}" alt=""><span class="lb">${t.name}</span></button>`;
+        const img = t.swatch ? `<img class="icon sw" src="${swatchURL(t.swatch, t.id)}" alt="">` : '';
+        return `<button class="tool ${t.danger ? 'danger' : ''} ${this.tool === t.id ? 'on' : ''}" data-tool="${t.id}" title="${t.hint}">${img}<span class="lb">${t.name}</span></button>`;
       }).join('');
     }
     $('tools').innerHTML = html;
@@ -311,7 +324,7 @@ export class UI {
     const era = ERAS[sim.maxEra];
     const e = $('era');
     e.textContent = era.name;
-    e.style.color = rgb(era.color.map((v) => Math.max(v, 110)));
+    e.style.color = '';
     let civs = 0;
     for (let k = 1; k < MAXC; k++) if (sim.civs[k]) civs++;
     const T = sim.world.tempAnomaly;
@@ -611,7 +624,7 @@ export class UI {
     const area = civ.cells * 1530 * (COSLAT[Math.round(civ.cy || 128)] || 0.7);
     const lang = sim.langs[civ.lang], rel = sim.religs[civ.relig];
     const stab = Math.max(0, civ.stability);
-    const stabCol = stab > 0.6 ? '#52b84a' : stab > 0.3 ? '#e0b040' : '#e0463c';
+    const stabCol = stab > 0.6 ? '#2b8a3e' : stab > 0.3 ? '#e67700' : '#c92a2a';
     const wars = sim.wars.filter((x) => x.a === civ.id || x.b === civ.id);
     const allies = [];
     for (let k = 1; k < MAXC; k++) if (sim.allyM[civ.id * MAXC + k] && sim.civs[k]) allies.push(sim.civs[k]);
@@ -654,7 +667,7 @@ export class UI {
     </div>`;
     ins.innerHTML = html;
     const pts = civ.history.map(([y, p]) => [y, p]);
-    if (pts.length > 1) lineChart($('spark'), [{ label: 'Population', color: rgb(civ.color.map((v) => Math.min(255, v + 60))), points: pts }], { fmt: fmtPop, min: 0 });
+    if (pts.length > 1) lineChart($('spark'), [{ label: 'Population', color: rgb(civ.color.map((v) => v * 0.8)), points: pts }], { fmt: fmtPop, min: 0 });
     else $('spark').remove();
   }
 
@@ -806,17 +819,17 @@ export class UI {
       </div>`;
     this.openModal(html);
     const s = (f) => S.map((r) => [r.year, f(r)]);
-    lineChart($('c_pop'), [{ label: 'People', color: '#ffd84a', points: s((r) => r.pop) }], { log: true, fmt: fmtPop });
-    lineChart($('c_civs'), [{ label: 'Realms', color: '#7fd8f0', points: s((r) => r.civs) }, { label: 'Wars', color: '#e0463c', points: s((r) => r.wars) }], { legend: true, min: 0, fmt: (v) => Math.round(v) });
-    lineChart($('c_tech'), [{ label: 'Leader', color: '#ffd84a', points: s((r) => r.maxTech) }, { label: 'Average', color: '#a6e06a', points: s((r) => r.tech) }],
+    lineChart($('c_pop'), [{ label: 'People', color: '#1c64d8', points: s((r) => r.pop) }], { log: true, fmt: fmtPop });
+    lineChart($('c_civs'), [{ label: 'Realms', color: '#1098ad', points: s((r) => r.civs) }, { label: 'Wars', color: '#c92a2a', points: s((r) => r.wars) }], { legend: true, min: 0, fmt: (v) => Math.round(v) });
+    lineChart($('c_tech'), [{ label: 'Leader', color: '#1c64d8', points: s((r) => r.maxTech) }, { label: 'Average', color: '#2b8a3e', points: s((r) => r.tech) }],
       { legend: true, span: 1, ticks: ERAS.map((e, k) => k), fmt: (v) => ERAS[Math.min(9, Math.round(v))].name.replace(' Age', '') });
-    lineChart($('c_co2'), [{ label: 'CO₂', color: '#c0c4d0', points: s((r) => r.co2) }], { span: 40, fmt: (v) => Math.round(v) });
-    lineChart($('c_temp'), [{ label: '°C', color: '#ff6a5a', points: s((r) => r.temp) }], { span: 1, fmt: (v) => (v > 0 ? '+' : '') + v.toFixed(1) });
-    lineChart($('c_sea'), [{ label: 'm', color: '#5b9cf0', points: s((r) => r.sea) }], { span: 1, fmt: (v) => (v > 0 ? '+' : '') + v.toFixed(1) });
+    lineChart($('c_co2'), [{ label: 'CO₂', color: '#495057', points: s((r) => r.co2) }], { span: 40, fmt: (v) => Math.round(v) });
+    lineChart($('c_temp'), [{ label: '°C', color: '#e8590c', points: s((r) => r.temp) }], { span: 1, fmt: (v) => (v > 0 ? '+' : '') + v.toFixed(1) });
+    lineChart($('c_sea'), [{ label: 'm', color: '#1971c2', points: s((r) => r.sea) }], { span: 1, fmt: (v) => (v > 0 ? '+' : '') + v.toFixed(1) });
     const f0 = S.length ? S[0].forest || 1 : 1;
-    lineChart($('c_forest'), [{ label: 'forest', color: '#52b84a', points: s((r) => (r.forest || 0) / f0 * 100) }], { fmt: (v) => Math.round(v) + '%', min: 0 });
+    lineChart($('c_forest'), [{ label: 'forest', color: '#2b8a3e', points: s((r) => (r.forest || 0) / f0 * 100) }], { fmt: (v) => Math.round(v) + '%', min: 0 });
     const top = [...sim.alive()].sort((a, b) => b.pop - a.pop).slice(0, 6);
-    lineChart($('c_top'), top.map((c) => ({ label: c.base, color: rgb(c.color.map((v) => Math.min(255, v + 40))), points: c.history.map(([y, p]) => [y, p]) })), { legend: true, fmt: fmtPop, min: 0 });
+    lineChart($('c_top'), top.map((c) => ({ label: c.base, color: rgb(c.color.map((v) => v * 0.85)), points: c.history.map(([y, p]) => [y, p]) })), { legend: true, fmt: fmtPop, min: 0 });
   }
 
   showHelp() {
@@ -826,6 +839,6 @@ export class UI {
       <h3>Meddle</h3><p>Pick a power in the bottom dock and click the map. <b>Peoples</b>: raise tribes, found cities, incite wars (click the attacker, then the target), make peace or alliances, bless, curse, gift knowledge, spark rebellions, send prophets and plagues. <b>Disasters</b>: meteors to planet-killers, earthquakes, volcanoes, tsunamis, fires, floods, famine, hurricanes and nukes. <b>Terrain</b>: drag to raise or sink land and paint biomes. <b>Climate</b>: warm or cool the planet.</p>
       <h3>Rules</h3><p>Open <b>Laws</b> to switch wars, rebellions, plagues, disasters, the greenhouse effect, sea-level change and more on or off, and to set how often they happen.</p>
       <h3>Controls</h3><p>Drag to pan (right-drag while painting), wheel or pinch to zoom. <span class="kbd">Space</span> pause · <span class="kbd">1</span>–<span class="kbd">0</span> map modes · <span class="kbd">Esc</span> cancel a power · arrows pan · <span class="kbd">[</span> <span class="kbd">]</span> zoom.</p>
-      <p style="color:#8a90a8;font-size:12px">Earth data: NASA Blue Marble, topography and night lights (public domain), Natural Earth borders (public domain), GeoNames cities (CC BY 4.0). The simulation is a game, not a forecast.</p>`);
+      <p style="font-size:12px">Earth data: NASA Blue Marble, topography and night lights (public domain), Natural Earth borders (public domain), GeoNames cities (CC BY 4.0). The simulation is a game, not a forecast.</p>`);
   }
 }

@@ -5,7 +5,6 @@ import { B, BIOMES, BIOME_FOREST, baseTemp } from '../world/biomes.js';
 import { polarAmp } from '../world/climate.js';
 import { ERAS, RES, MAXC } from '../sim/tables.js';
 import { fmtPop, fmtMoney } from '../core/util.js';
-import { markers } from './sprites.js';
 
 export const MODES = [
   { id: 'terrain', name: 'Terrain', icon: 'terrain', key: '1' },
@@ -42,6 +41,21 @@ function ramp(stops) {
   lut.stops = stops;
   return lut;
 }
+// Muted, satellite-like land colours by biome id (see biomes.js)
+const SAT = [null, [236, 240, 244], [122, 120, 100], [40, 62, 42], [46, 80, 40], [108, 120, 66], [140, 128, 90], [198, 172, 126],
+  [146, 132, 82], [30, 66, 32], [54, 74, 52], [118, 110, 98], [72, 64, 58], [200, 70, 20]];
+
+/** A small vector "at war" mark: two crossed strokes. */
+function crossedSwords(ctx, x, y, r, color) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
 export const RAMPS = {
   heat: ramp([[0, [18, 14, 34]], [0.3, [64, 26, 96]], [0.55, [190, 48, 70]], [0.78, [250, 150, 40]], [1, [255, 250, 200]]]),
   industry: ramp([[0, [40, 34, 30]], [0.3, [120, 70, 40]], [0.6, [230, 130, 40]], [0.85, [255, 210, 80]], [1, [255, 255, 230]]]),
@@ -62,6 +76,7 @@ export class MapView {
     this.terrain = new Uint32Array(N);
     this.tv = -1; this.tTick = -99; this.tSea = 0;
     this.mode = 'political';
+    this.basemap = 'satellite'; // 'satellite' | 'plain'
     this.cam = { x: W / 2, y: H / 2, zoom: 2 };
     this.vw = 1; this.vh = 1; this.dpr = 1;
     this.dirty = true;
@@ -97,7 +112,7 @@ export class MapView {
   minZoom() { return Math.max(0.6, this.vh / H); }
   clampCam() {
     const c = this.cam;
-    c.zoom = Math.max(this.minZoom(), Math.min(28, c.zoom));
+    c.zoom = Math.max(this.minZoom(), Math.min(14, c.zoom));
     c.x = ((c.x % W) + W) % W;
     const half = this.vh / 2 / c.zoom;
     c.y = H * c.zoom <= this.vh ? H / 2 : Math.max(half, Math.min(H - half, c.y));
@@ -137,12 +152,13 @@ export class MapView {
 
   // ---------------------------------------------------------------- terrain
   buildTerrain() {
+    if (this.basemap === 'plain') return this.buildPlain();
     const w = this.sim.world;
     const { water, elev, biome, forest, river, shade, noise, ocean } = w;
     const sea = w.seaLevel;
     const T = this.terrain;
     const rmin = w.riverMin;
-    const BC = BIOMES.map((b) => b.color);
+    const BC = BIOMES.map((b, k) => SAT[k] || b.color);
     for (let i = 0; i < N; i++) {
       const x = i & (W - 1), y = i >> 10;
       const nz = (noise[i] - 128) / 128;
@@ -150,11 +166,10 @@ export class MapView {
       if (water[i]) {
         const depth = Math.max(0, sea - elev[i]);
         const t = Math.sqrt(Math.min(1, depth / 4500));
-        if (ocean[i]) { r = 62 - 44 * t; g = 150 - 104 * t; b = 186 - 84 * t; } else { r = 58; g = 128; b = 170; }
+        if (ocean[i]) { r = 30 - 22 * t; g = 74 - 56 * t; b = 112 - 62 * t; } else { r = 30; g = 70; b = 100; }
         // shallow water next to land is lighter
         const l = x === 0 ? i + W - 1 : i - 1, rr = x === W - 1 ? i - W + 1 : i + 1, u = y > 0 ? i - W : i, d = y < H - 1 ? i + W : i;
-        if (!water[l] || !water[rr] || !water[u] || !water[d]) { r += 26; g += 30; b += 22; }
-        r += nz * 4; g += nz * 5; b += nz * 6;
+        if (!water[l] || !water[rr] || !water[u] || !water[d]) { r += 14; g += 22; b += 18; }
       } else {
         const bi = biome[i];
         const c = BC[bi];
@@ -163,28 +178,55 @@ export class MapView {
         if (fMax > 0.3 && forest[i] < fMax * 0.55) {
           // cleared forest becomes farmland
           const t = 1 - forest[i] / (fMax * 0.55);
-          r += (170 - r) * t * 0.6; g += (168 - g) * t * 0.6; b += (88 - b) * t * 0.6;
+          r += (138 - r) * t * 0.55; g += (128 - g) * t * 0.55; b += (84 - b) * t * 0.55;
         } else if (fMax < 0.3 && forest[i] > 0.4) {
           r *= 0.8; g *= 0.92; b *= 0.8;
         }
         const e = elev[i];
         if (bi !== B.ICE && bi !== B.LAVA) {
-          if (e > 1600) { const t = Math.min(1, (e - 1600) / 1800) * 0.65; r += (128 - r) * t; g += (118 - g) * t; b += (108 - b) * t; }
+          if (e > 1600) { const t = Math.min(1, (e - 1600) / 1800) * 0.65; r += (112 - r) * t; g += (102 - g) * t; b += (90 - b) * t; }
           if (e > 3800 || (e > 2800 && Math.abs(LAT[y]) > 40)) { r = 236; g = 238; b = 242; }
         }
         const s = shade[i];
         r *= s; g *= s; b *= s;
         if (river[i] > rmin) {
           const t = Math.min(0.85, 0.35 + Math.log(river[i] / rmin) * 0.18);
-          r += (60 - r) * t; g += (130 - g) * t; b += (200 - b) * t;
+          r += (34 - r) * t * 0.7; g += (78 - g) * t * 0.7; b += (112 - b) * t * 0.7;
         }
-        r += nz * 7; g += nz * 7; b += nz * 5;
+        r += nz * 2; g += nz * 2; b += nz * 2;
       }
       T[i] = pk(Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b)));
     }
     this.tv = w.terrainVersion;
     this.tTick = this.sim.tickNo;
     this.tSea = sea;
+  }
+
+  /** Plain atlas basemap: white land, pale grey sea, dark coastline, grey relief and rivers. */
+  buildPlain() {
+    const w = this.sim.world;
+    const { water, elev, biome, river, shade } = w;
+    const T = this.terrain;
+    const rmin = w.riverMin;
+    for (let i = 0; i < N; i++) {
+      const x = i & (W - 1), y = i >> 10;
+      const l = x === 0 ? i + W - 1 : i - 1, rr = x === W - 1 ? i - W + 1 : i + 1, u = y > 0 ? i - W : i, d = y < H - 1 ? i + W : i;
+      if (water[i]) {
+        const coast = !water[l] || !water[rr] || !water[u] || !water[d];
+        T[i] = coast ? pk(196, 202, 210) : pk(222, 226, 231);
+        continue;
+      }
+      const coast = water[l] || water[rr] || water[u] || water[d];
+      if (coast) { T[i] = pk(70, 74, 80); continue; }
+      let v = 252 - Math.max(0, Math.min(1, (elev[i] - 1200) / 3500)) * 26;
+      v *= 0.9 + 0.1 * Math.min(1.1, shade[i]);
+      if (biome[i] === B.ICE) v = 255;
+      if (river[i] > rmin * 2.5) v = Math.min(v, 205);
+      T[i] = pk(v, v, Math.min(255, v + 2));
+    }
+    this.tv = w.terrainVersion;
+    this.tTick = this.sim.tickNo;
+    this.tSea = w.seaLevel;
   }
 
   // ---------------------------------------------------------------- composition
@@ -223,14 +265,14 @@ export class MapView {
     for (let i = 0; i < N; i++) {
       const o = owner[i];
       const t = T[i];
-      if (!o || water[i]) { P[i] = water[i] ? t : scale(t, dimWild); continue; }
+      if (!o || water[i]) { P[i] = water[i] ? t : scale(t, this.basemap === 'plain' ? 0.97 : dimWild); continue; }
       const c = cache[o];
       const x = i & (W - 1), y = i >> 10;
       const l = owner[x === 0 ? i + W - 1 : i - 1], r = owner[x === W - 1 ? i - W + 1 : i + 1];
       const u = y > 0 ? owner[i - W] : o, d = y < H - 1 ? owner[i + W] : o;
       const edge = l !== o || r !== o || u !== o || d !== o;
       let v;
-      if (edge) v = o === sel ? pk(255, 255, 255) : scale(c, 0.55);
+      if (edge) v = o === sel ? (this.basemap === 'plain' ? pk(0, 0, 0) : pk(255, 255, 255)) : scale(c, 0.55);
       else {
         v = mixc(t, R(c), G(c), Bl(c), strength);
         if (o === sel) v = scale(v, 1.25);
@@ -479,7 +521,7 @@ export class MapView {
     const ctx = this.ctx;
     const { vw, vh, dpr } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#0b1020';
+    ctx.fillStyle = this.basemap === 'plain' ? '#dee2e7' : '#06121f';
     ctx.fillRect(0, 0, vw, vh);
     if (!sim) return;
     if (this.dirty) this.composite(now);
@@ -488,7 +530,8 @@ export class MapView {
     if (this.shake > 0) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; this.shake = Math.max(0, this.shake - dt * 0.02); }
     ctx.save();
     ctx.translate(sx, sy);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const left = vw / 2 - this.cam.x * z;
     const top = vh / 2 - this.cam.y * z;
     const span = W * z;
@@ -510,53 +553,50 @@ export class MapView {
   drawCities(ctx) {
     const sim = this.sim, w = sim.world;
     const z = this.cam.zoom;
-    const M = markers();
-    const tiers = ['hut', 'hut', 'town', 'town', 'town', 'castle', 'castle', 'metro', 'metro', 'future'];
+    const plain = this.basemap === 'plain';
     const names = z >= 5;
     const night = this.mode === 'cities';
-    ctx.font = `bold ${Math.round(Math.min(14, 8 + z * 0.35))}px "Pixelify Sans", ui-monospace, monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
+    const fs = Math.round(Math.min(13, 9 + z * 0.25));
+    ctx.font = `500 ${fs}px Inter, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
     let biggest = 0;
     for (const c of sim.cities) if (c && w.pop[c.i] > biggest) biggest = w.pop[c.i];
     const labelMin = z >= 10 ? 0 : z >= 7 ? biggest * 0.03 : biggest * 0.12;
+    const ink = plain ? '#14171c' : '#ffffff', halo = plain ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.75)';
     for (const c of sim.cities) {
       if (!c) continue;
+      const pop = w.pop[c.i];
+      if (z < 2.2 && !c.capital && pop < biggest * 0.08) continue;
       const p = this.visible(c.x + 0.5, c.y + 0.5);
       if (!p) continue;
-      const civ = sim.civs[c.owner];
-      const pop = w.pop[c.i];
-      if (z < 2.2) {
-        if (!c.capital && pop < biggest * 0.08) continue;
-        ctx.fillStyle = c.capital ? '#fff' : night ? '#ffe9b0' : 'rgba(255,255,255,0.8)';
-        const s = c.capital ? 3 : 2;
-        ctx.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
-        continue;
+      // dot size grows with population and zoom
+      const r = Math.max(1.2, Math.min(5.5, (0.6 + Math.log10(1 + pop) * 0.42) * Math.min(1.6, 0.45 + z * 0.12)));
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = night ? '#ffe9b0' : ink;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = halo;
+      ctx.stroke();
+      if (c.capital) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r + 2.5, 0, Math.PI * 2);
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = night ? '#ffe9b0' : ink;
+        ctx.stroke();
       }
-      if (z < 4.5) {
-        const s = Math.max(2, Math.min(6, Math.round(1.5 + Math.log10(1 + pop) * 0.6)));
-        ctx.fillStyle = '#15151d';
-        ctx.fillRect(Math.round(p.x - s / 2) - 1, Math.round(p.y - s / 2) - 1, s + 2, s + 2);
-        ctx.fillStyle = civ ? `rgb(${civ.color.map((v) => Math.min(255, v + 60)).join(',')})` : '#ddd';
-        if (c.capital) ctx.fillStyle = '#fff';
-        ctx.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
-      } else {
-        const spr = M[tiers[civ ? civ.era : 0]];
-        const sc = z >= 12 ? 3 : z >= 7 ? 2 : 1;
-        const big = pop > biggest * 0.25 ? 1 : 0;
-        const s = sc + (big && sc < 3 ? 1 : 0);
-        ctx.drawImage(spr, Math.round(p.x - spr.width * s / 2), Math.round(p.y - spr.height * s + s * 2), spr.width * s, spr.height * s);
-        if (c.capital) ctx.drawImage(M.star, Math.round(p.x - 5 * s / 2), Math.round(p.y - spr.height * s - 3 * s), 5 * s, 5 * s);
+      if (sim.cPlague[c.owner] > 0 && c.capital && z >= 2.2) {
+        ctx.beginPath(); ctx.arc(p.x + r + 5, p.y - r - 3, 3, 0, Math.PI * 2); ctx.fillStyle = '#5c940d'; ctx.fill();
       }
-      if (sim.cPlague[c.owner] > 0 && c.capital && z >= 2.2) ctx.drawImage(M.skull, Math.round(p.x + 4), Math.round(p.y - 14), 14, 14);
       if (names && pop >= labelMin) {
-        const label = c.name;
-        const ty = Math.round(p.y + (z >= 4.5 ? 4 : 4));
+        const tx = p.x + r + (c.capital ? 5 : 3);
+        ctx.font = `${c.capital ? 600 : 500} ${fs}px Inter, system-ui, sans-serif`;
         ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(10,10,18,0.85)';
-        ctx.strokeText(label, p.x, ty);
-        ctx.fillStyle = c.capital ? '#ffe680' : '#f2efe6';
-        ctx.fillText(label, p.x, ty);
+        ctx.strokeStyle = halo;
+        ctx.strokeText(c.name, tx, p.y);
+        ctx.fillStyle = ink;
+        ctx.fillText(c.name, tx, p.y);
       }
     }
   }
@@ -576,22 +616,21 @@ export class MapView {
       const p = this.visible(c.cx + 0.5, c.cy + 0.5, 100);
       if (!p) continue;
       const name = fs < 14 ? c.base : sim.civName(c);
-      ctx.font = `bold ${fs}px "Pixelify Sans", ui-monospace, monospace`;
+      ctx.font = `bold ${fs}px Inter, system-ui, sans-serif`;
       const tw = ctx.measureText(name).width;
       const box = [p.x - tw / 2 - 4, p.y - fs / 2 - 2, p.x + tw / 2 + 4, p.y + fs / 2 + 2];
       if (boxes.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue;
       boxes.push(box);
-      ctx.lineWidth = Math.max(3, fs / 5);
-      ctx.strokeStyle = 'rgba(12,12,20,0.8)';
+      const plain = this.basemap === 'plain';
+      ctx.lineWidth = Math.max(3, fs / 4);
+      ctx.strokeStyle = plain ? 'rgba(255,255,255,0.92)' : 'rgba(0,0,0,0.7)';
       ctx.strokeText(name, p.x, p.y);
       const col = c.color;
-      ctx.fillStyle = `rgb(${Math.min(255, col[0] + 110)},${Math.min(255, col[1] + 110)},${Math.min(255, col[2] + 110)})`;
-      if (c.id === this.selected) ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = plain ? `rgb(${col[0] * 0.45 | 0},${col[1] * 0.45 | 0},${col[2] * 0.45 | 0})`
+        : `rgb(${Math.min(255, col[0] + 110)},${Math.min(255, col[1] + 110)},${Math.min(255, col[2] + 110)})`;
+      if (c.id === this.selected) ctx.fillStyle = plain ? '#000' : '#fff';
       ctx.fillText(name, p.x, p.y);
-      if (c.wars && fs >= 12) {
-        const s = markers().swords;
-        ctx.drawImage(s, Math.round(p.x + tw / 2 + 4), Math.round(p.y - 7), 14, 14);
-      }
+      if (c.wars && fs >= 12) crossedSwords(ctx, p.x + tw / 2 + 11, p.y, 6, '#c92a2a');
     }
   }
 
@@ -698,10 +737,9 @@ export class MapView {
         case 'famine': ring(ctx, p, r * u, `rgba(200,160,70,${1 - u})`, 3); break;
         case 'plague': ring(ctx, p, r * (0.4 + 0.6 * Math.sin(u * Math.PI)), `rgba(130,220,70,${1 - u})`, 3); break;
         case 'war': {
-          const s = markers().swords;
           const k = 1 + Math.sin(Math.min(1, u * 4) * Math.PI) * 0.6;
           ctx.globalAlpha = 1 - Math.max(0, u - 0.7) / 0.3;
-          ctx.drawImage(s, p.x - 10 * k, p.y - 24 * k, 20 * k, 20 * k);
+          crossedSwords(ctx, p.x, p.y - 14 * k, 9 * k, '#c92a2a');
           break;
         }
         case 'battle':
