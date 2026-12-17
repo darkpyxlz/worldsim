@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WorldSim — a god game on Earth</title>
+<meta name="claude:search" content="WorldSim is a WorldBox-style god game on a pixel map of the real Earth. Civilisations grow, research, trade, convert and go to war while borders, languages, religions, industry and the climate change over the ages. Start in 4000 BCE, in 2025 or on a random planet, then incite wars, drop meteors, paint terrain and toggle the laws of the world.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/ui/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="map"></canvas>
+  <header id="topbar"></header>
+  <nav id="modes" class="panel"></nav>
+  <div id="legend" class="panel"></div>
+  <div id="side">
+    <section id="inspector" class="panel hidden"></section>
+    <section id="chronicle" class="panel"></section>
+  </div>
+  <footer id="dock"></footer>
+  <div id="hint" class="hidden"></div>
+  <div id="toasts"></div>
+  <div id="banner"></div>
+  <div id="tip" class="hidden"></div>
+  <div id="modal" class="hidden"></div>
+  <div id="loading" class="loading hidden">Shaping the world…</div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
